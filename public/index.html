@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WhatsApp Bot Status</title>
+  <!-- Google Fonts - Victor Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Victor+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            'victor': ['"Victor Mono"', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(76, 175, 80, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
+    }
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background-color: #4CAF50;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+    /* Mobile card styles */
+    .mobile-card {
+      display: none;
+    }
+    @media (max-width: 768px) {
+      .desktop-table {
+        display: none;
+      }
+      .mobile-card {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 font-victor">
+  <!-- Added padding on left and right sides -->
+  <div class="px-4 sm:px-6 lg:px-8">
+    <div class="max-w-4xl mx-auto p-4 sm:p-6 bg-white shadow-md rounded-lg mt-6 sm:mt-10">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+        <h1 class="text-2xl font-bold text-green-600">WhatsApp Bot Status</h1>
+        <div class="flex items-center">
+          <span class="status-indicator"></span>
+          <span class="font-medium text-green-500">Online</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 sm:gap-4 mb-6">
+        <button onclick="loadStatus()" class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-md transition duration-200 transform hover:-translate-y-0.5 focus:outline-none font-medium text-sm sm:text-base">
+          Refresh Status
+        </button>
+        <button onclick="exportToVCard()" class="bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-md transition duration-200 transform hover:-translate-y-0.5 focus:outline-none font-medium text-sm sm:text-base">
+          Export to vCard
+        </button>
+        <button onclick="exportSelectedToVCard()" class="bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded-md transition duration-200 transform hover:-translate-y-0.5 focus:outline-none font-medium text-sm sm:text-base">
+          Export Selected
+        </button>
+      </div>
+
+      <!-- Desktop Table -->
+      <div class="desktop-table overflow-x-auto">
+        <table class="min-w-full bg-white border border-gray-200">
+          <thead>
+            <tr class="bg-gray-100">
+              <th class="py-3 px-4 text-left text-sm font-semibold text-gray-700 border-b">
+                <input type="checkbox" id="select-all" onchange="toggleSelectAll(this)">
+              </th>
+              <th class="py-3 px-4 text-left text-sm font-semibold text-gray-700 border-b">No</th>
+              <th class="py-3 px-4 text-left text-sm font-semibold text-gray-700 border-b">Name</th>
+              <th class="py-3 px-4 text-left text-sm font-semibold text-gray-700 border-b">Phone Number</th>
+              <th class="py-3 px-4 text-left text-sm font-semibold text-gray-700 border-b">Viewed At</th>
+            </tr>
+          </thead>
+          <tbody id="status-table-body">
+            <tr>
+              <td colspan="5" class="py-4 px-4 text-center text-gray-500 italic">Loading status data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile Cards -->
+      <div id="mobile-cards-container" class="mobile-card space-y-4">
+        <div id="mobile-cards-content" class="space-y-4">
+          <div class="text-center text-gray-500 italic py-8">Loading status data...</div>
+        </div>
+      </div>
+
+      <div class="mt-8 text-center text-xs sm:text-sm text-gray-500">
+        <p>© 2023 WhatsApp Bot by Himm3l</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentStatusData = {};
+
+    async function loadStatus() {
+      const tbody = document.getElementById('status-table-body');
+      const mobileCards = document.getElementById('mobile-cards-content');
+      
+      tbody.innerHTML = '<tr><td colspan="5" class="py-4 px-4 text-center text-gray-500 italic">Loading status data...</td></tr>';
+      mobileCards.innerHTML = '<div class="text-center text-gray-500 italic py-8">Loading status data...</div>';
+
+      try {
+        const response = await fetch('/api/status');
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.json();
+        currentStatusData = data.statusSeen || {};
+
+        tbody.innerHTML = '';
+        mobileCards.innerHTML = '';
+
+        if (currentStatusData && Object.keys(currentStatusData).length > 0) {
+          // Sort by timestamp (oldest first)
+          const sortedEntries = Object.entries(currentStatusData).sort((a, b) =>
+            new Date(a[1].timestamp) - new Date(b[1].timestamp)
+          );
+
+          sortedEntries.forEach(([jid, info], index) => {
+            // Extract phone number from JID
+            const phoneNumber = jid.replace('@s.whatsapp.net', '');
+            
+            // Desktop table row
+            const tableRow = document.createElement('tr');
+            tableRow.className = 'border-b border-gray-200 hover:bg-gray-50 transition-colors';
+            tableRow.innerHTML = `
+              <td class="py-3 px-4">
+                <input type="checkbox" class="select-checkbox" data-jid="${jid}">
+              </td>
+              <td class="py-3 px-4 text-sm text-gray-700">${index + 1}</td>
+              <td class="py-3 px-4 text-sm font-medium text-green-700">${escapeHtml(info.name)}</td>
+              <td class="py-3 px-4 text-sm text-gray-600">+${phoneNumber}</td>
+              <td class="py-3 px-4 text-sm text-gray-600">${new Date(info.timestamp).toLocaleString()}</td>
+            `;
+            tbody.appendChild(tableRow);
+
+            // Mobile card
+            const mobileCard = document.createElement('div');
+            mobileCard.className = 'border border-gray-200 rounded-lg p-4 bg-white shadow-sm hover:shadow-md transition-shadow';
+            mobileCard.innerHTML = `
+              <div class="flex items-start justify-between mb-3">
+                <div class="flex items-center">
+                  <input type="checkbox" class="select-checkbox mr-3 mt-1" data-jid="${jid}">
+                  <span class="text-sm font-medium text-gray-500">#${index + 1}</span>
+                </div>
+                <div class="text-xs text-gray-500">${new Date(info.timestamp).toLocaleDateString()}</div>
+              </div>
+              <div class="space-y-2">
+                <div>
+                  <div class="text-sm font-semibold text-green-700">${escapeHtml(info.name)}</div>
+                </div>
+                <div>
+                  <div class="text-xs text-gray-500">Phone</div>
+                  <div class="text-sm text-gray-700">+${phoneNumber}</div>
+                </div>
+                <div>
+                  <div class="text-xs text-gray-500">Viewed At</div>
+                  <div class="text-sm text-gray-700">${new Date(info.timestamp).toLocaleTimeString()}</div>
+                </div>
+              </div>
+            `;
+            mobileCards.appendChild(mobileCard);
+          });
+        } else {
+          tbody.innerHTML = '<tr><td colspan="5" class="py-4 px-4 text-center text-gray-500 italic">No status viewers data available</td></tr>';
+          mobileCards.innerHTML = '<div class="text-center text-gray-500 italic py-8">No status viewers data available</div>';
+        }
+      } catch (error) {
+        console.error('Error loading status:', error);
+        tbody.innerHTML = `<tr><td colspan="5" class="py-4 px-4 text-center text-red-500 bg-red-50">Error loading status  ${error.message}</td></tr>`;
+        mobileCards.innerHTML = `<div class="text-center text-red-500 bg-red-50 py-4 px-4 rounded">Error loading status  ${error.message}</div>`;
+      }
+    }
+
+    function escapeHtml(unsafe) {
+      return unsafe
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function toggleSelectAll(source) {
+      const checkboxes = document.querySelectorAll('.select-checkbox');
+      checkboxes.forEach(checkbox => {
+        checkbox.checked = source.checked;
+      });
+    }
+
+    function generateVCard(contact, phoneNumber) {
+      let vcard = 'BEGIN:VCARD\n';
+      vcard += 'VERSION:3.0\n';
+      vcard += `FN:${contact.name}\n`;
+      if (phoneNumber) {
+        vcard += `TEL:+${phoneNumber}\n`;
+      }
+      vcard += 'END:VCARD';
+      return vcard;
+    }
+
+    function downloadVCard(vcardContent, filename) {
+      const blob = new Blob([vcardContent], { type: 'text/vcard;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+    }
+
+    function exportToVCard() {
+      if (!currentStatusData || Object.keys(currentStatusData).length === 0) {
+        alert('No data to export');
+        return;
+      }
+
+      let allVCards = '';
+      // Sort by timestamp (oldest first) for consistent export order
+      const sortedEntries = Object.entries(currentStatusData).sort((a, b) =>
+        new Date(a[1].timestamp) - new Date(b[1].timestamp)
+      );
+
+      sortedEntries.forEach(([jid, info]) => {
+        const phoneNumber = jid.replace('@s.whatsapp.net', '');
+        allVCards += generateVCard(info, phoneNumber) + '\n\n';
+      });
+
+      downloadVCard(allVCards, 'whatsapp_status_contacts.vcf');
+    }
+
+    function exportSelectedToVCard() {
+      const selectedCheckboxes = document.querySelectorAll('.select-checkbox:checked');
+      
+      if (selectedCheckboxes.length === 0) {
+        alert('Please select at least one contact to export');
+        return;
+      }
+
+      let selectedVCards = '';
+      // Get selected items and sort by timestamp (oldest first)
+      const selectedEntries = [];
+      selectedCheckboxes.forEach(checkbox => {
+        const jid = checkbox.dataset.jid;
+        const contact = currentStatusData[jid];
+        if (contact) {
+          selectedEntries.push([jid, contact]);
+        }
+      });
+
+      selectedEntries.sort((a, b) =>
+        new Date(a[1].timestamp) - new Date(b[1].timestamp)
+      );
+
+      selectedEntries.forEach(([jid, contact]) => {
+        const phoneNumber = jid.replace('@s.whatsapp.net', '');
+        selectedVCards += generateVCard(contact, phoneNumber) + '\n\n';
+      });
+
+      downloadVCard(selectedVCards, `selected_contacts_${new Date().toISOString().slice(0, 10)}.vcf`);
+    }
+
+    // Auto-refresh every 30 seconds
+    setInterval(loadStatus, 30000);
+
+    // Load status on page load
+    document.addEventListener('DOMContentLoaded', loadStatus);
+  </script>
+</body>
+</html>
